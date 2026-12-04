@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.5
 
 - `RawSource` reads the bytes of anything the linked libavformat opens, such as an SRT caller or
   listener, unparsed, on a native thread into a bounded buffer: `read1(n)` waits for data and
