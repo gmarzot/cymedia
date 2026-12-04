@@ -91,6 +91,21 @@ with Source("srt://0.0.0.0:9000?mode=listener", timeout=30) as src, \
 - `have_protocol("srt")` and `have_format("rtsp")` say what the linked FFmpeg reads. Ubuntu's
   reads SRT, RTMP, RTSP and HLS; Homebrew's has no SRT.
 
+`RawSource` reads an input's bytes unparsed, for a consumer that needs the stream itself, such as
+MPEG-TS packets unchanged. It opens on its own thread, so the constructor does not wait:
+
+```python
+from cymedia import RawSource
+
+with RawSource("srt://0.0.0.0:9000?mode=listener", timeout=30) as src:
+    while chunk := src.read1(65536):  # waits for data; b"" at the end
+        ...
+    print(src.error)  # None at a clean end
+```
+
+It takes the same `options` and `timeout` as `Source`, and buffers up to 4 MiB; a full buffer holds
+the reader. `close()` interrupts the open and a blocked `read1()`.
+
 ### Profiles
 
 | Profile | Decode | Scale | `codec="h264"` | `codec="av1"` |

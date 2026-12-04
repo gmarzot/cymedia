@@ -16,7 +16,7 @@ link = pkg_config("--libs")
 ext = Extension(
     "cymedia._core",
     sources=["src/cymedia/_core.pyx", "src/cymedia/engine.c", "src/cymedia/qsink.c",
-             "src/cymedia/source.c"],
+             "src/cymedia/rawsource.c", "src/cymedia/source.c"],
     include_dirs=["src/cymedia"],
     library_dirs=[a[2:] for a in link if a.startswith("-L")],
     libraries=[a[2:] for a in link if a.startswith("-l")],
