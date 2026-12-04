@@ -9,6 +9,7 @@ Contributor guide for `cymedia`.
 | `src/cymedia/engine.c`, `engine.h` | the graph engine in C: decode thread, per-branch encode threads, queues, drop policy |
 | `src/cymedia/cymedia_sink.h` | the output ABI; changing it means bumping `CYMEDIA_SINK_ABI` |
 | `src/cymedia/source.c`, `source.h` | inputs on libavformat: probe, reader thread, group numbering, Annex B to length prefixes |
+| `src/cymedia/rawsource.c`, `rawsource.h` | raw byte input on avio: open and read on a native thread into a bounded buffer, behind `RawSource.read1()` |
 | `src/cymedia/qsink.c` | the queue sink behind `Graph.read()` and `Source.read()`, and a counting sink for tests |
 | `src/cymedia/_core.pyx` | the Python binding |
 | `src/cymedia/ladder.py` | ABR ladder profiles (`nvenc`, `videotoolbox`, `cpu`) |

@@ -143,6 +143,17 @@ cdef extern from "qsink.h" nogil:
     void cym_counting_sink_free(cymedia_sink *s)
 
 
+cdef extern from "rawsource.h" nogil:
+    ctypedef struct cym_raw:
+        pass
+    cym_raw *cym_raw_open(const char *url, const char *options, int timeout_ms, size_t cap,
+                          char *err, size_t errlen)
+    size_t cym_raw_read(cym_raw *r, uint8_t *out, size_t n)
+    int cym_raw_state(cym_raw *r, char *err, size_t errlen)
+    void cym_raw_shutdown(cym_raw *r)
+    void cym_raw_free(cym_raw *r)
+
+
 cdef extern from "libavcodec/avcodec.h" nogil:
     unsigned avcodec_version()
     const char *avcodec_license()
@@ -521,6 +532,105 @@ cdef class Source:
 
     def __dealloc__(self):
         self.close()
+
+
+_RAW_BUFFER = 4 << 20
+
+
+cdef class RawSource:
+    """Reads the bytes of anything the linked libavformat opens, unparsed, on a native thread: an
+    ``srt://`` caller or listener, ``udp://``, a file. An MPEG-TS stream's packets come out
+    unchanged. ``options`` are libavformat options; ``timeout`` bounds the open, in seconds.
+
+    The open runs on that thread, so the constructor does not wait for it; an open that fails
+    ends the input with ``error`` set. Up to 4 MiB is buffered; a full buffer holds the reader,
+    and a live input then drops in its own receive buffer.
+    """
+
+    cdef cym_raw *_r
+    cdef int _reading
+    cdef bint _closed
+    cdef object _error
+    cdef readonly object url
+
+    def __cinit__(self, url, options=None, *, timeout=None):
+        cdef bytes u = _b(url)
+        cdef bytes o = _opts(options)
+        cdef char err[256]
+        memset(err, 0, sizeof(err))
+        self._r = cym_raw_open(u, o, _ms(timeout), _RAW_BUFFER, err, sizeof(err))
+        if self._r == NULL:
+            raise OSError(err.decode(errors="replace"))
+        self.url = url
+
+    def read1(self, n=65536):
+        """Returns up to ``n`` bytes (64 KiB when negative), waiting for the first; b'' once the
+        input has ended or failed and everything read is returned, or once closed."""
+        cdef size_t want = 65536 if n is None or n < 0 else int(n)
+        cdef size_t got = 0
+        cdef uint8_t *buf
+        if self._closed or want == 0:
+            return b""
+        buf = <uint8_t *>malloc(want)
+        if buf == NULL:
+            raise MemoryError()
+        self._reading += 1
+        try:
+            with nogil:
+                got = cym_raw_read(self._r, buf, want)
+            return PyBytes_FromStringAndSize(<const char *>buf, got)
+        finally:
+            free(buf)
+            self._reading -= 1
+            if self._closed and not self._reading:
+                self._free()
+
+    cdef _state(self):
+        cdef char err[256]
+        if self._closed:
+            return True, self._error
+        ended = bool(cym_raw_state(self._r, err, sizeof(err)))
+        return ended, err.decode(errors="replace") or None
+
+    @property
+    def ended(self):
+        """True once the input has ended or failed, or this source is closed; bytes read before
+        may still be buffered."""
+        return self._state()[0]
+
+    @property
+    def error(self):
+        """Why the open or a read failed; None otherwise."""
+        return self._state()[1]
+
+    cdef _free(self):
+        cdef cym_raw *r = self._r
+        self._r = NULL
+        if r != NULL:
+            with nogil:
+                cym_raw_free(r)
+
+    def close(self):
+        """Stops reading; interrupts the open, the input's read and a blocked read1()."""
+        if self._closed or self._r == NULL:
+            self._closed = True
+            return
+        self._error = self._state()[1]
+        self._closed = True
+        cym_raw_shutdown(self._r)
+        if not self._reading:
+            self._free()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+    def __dealloc__(self):
+        if self._r != NULL:
+            cym_raw_free(self._r)
+            self._r = NULL
 
 
 def have_protocol(name):

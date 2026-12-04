@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- `RawSource` reads the bytes of anything the linked libavformat opens, such as an SRT caller or
+  listener, unparsed, on a native thread into a bounded buffer: `read1(n)` waits for data and
+  returns `b""` at the end; `close()` interrupts the open and a blocked read; `ended`, `error`,
+  `options` and an open `timeout` as on `Source`.
+
 ## 0.1.4
 
 - In realtime mode a branch no longer abandons its first group: the decode thread waits for it
